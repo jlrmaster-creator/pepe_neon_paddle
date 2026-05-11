@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Neon Reflex Paddle PRO</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+
+<style>
+body{
+  margin:0;
+  background:#05070c;
+  font-family:monospace;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  height:100dvh;
+  overflow:hidden;
+  touch-action:none;
+}
+
+/* WRAPPER */
+#wrapper{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:10px;
+}
+
+/* SCORE BAR (FUERA DEL JUEGO) */
+#scoreBar{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  width:min(80vw - 4px, 292px);
+  color:rgba(124,255,178,0.5);
+  font-size:13px;
+  letter-spacing:1px;
+  text-transform:uppercase;
+  padding:8px 12px;
+  box-sizing:border-box;
+  user-select:none;
+  border:1px solid rgba(124,255,178,0.2);
+  border-radius:2px;
+  background:rgba(0,0,0,0.25);
+}
+
+#scoreBar .info{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:2px;
+  line-height:1;
+}
+
+#scoreBar .pts{
+  color:rgba(124,255,178,0.7);
+}
+
+#scoreBar .sep{
+  color:rgba(124,255,178,0.2);
+}
+
+#scoreBar .lvl{
+  color:rgba(255,204,77,0.6);
+}
+
+#scoreBar .lvs{
+  color:rgba(255,77,77,0.5);
+  display:flex;
+  gap:3px;
+  align-items:center;
+}
+
+#scoreBar .lvs img{
+  width:18px;
+  height:18px;
+  image-rendering:pixelated;
+}
+
+#pauseBtn{
+  background:none;
+  border:1px solid rgba(124,255,178,0.3);
+  color:rgba(124,255,178,0.6);
+  font-family:monospace;
+  font-size:11px;
+  letter-spacing:1px;
+  text-transform:uppercase;
+  padding:4px 10px;
+  cursor:pointer;
+  border-radius:2px;
+  margin:0;
+}
+
+#pauseBtn:hover{
+  background:rgba(124,255,178,0.1);
+}
+
+/* CONTROLES */
+#controls{
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  gap:12px;
+  width:min(80vw - 4px, 292px);
+}
+
+.ctrl-btn{
+  background:rgba(124,255,178,0.08);
+  border:1px solid rgba(124,255,178,0.3);
+  color:rgba(124,255,178,0.7);
+  font-family:monospace;
+  font-size:16px;
+  padding:14px 0;
+  cursor:pointer;
+  border-radius:4px;
+  user-select:none;
+  -webkit-user-select:none;
+  touch-action:manipulation;
+}
+
+#leftBtn, #rightBtn{
+  flex:1;
+  font-size:22px;
+}
+
+#pauseBtn{
+  flex:0 0 auto;
+  padding:14px 18px;
+  font-size:13px;
+  letter-spacing:1px;
+  text-transform:uppercase;
+  margin:0;
+}
+
+.ctrl-btn:active{
+  background:rgba(124,255,178,0.2);
+}
+
+/* MARCO PRINCIPAL */
+#gameFrame{
+  position:relative;
+  width:min(80vw - 4px, 292px);
+  aspect-ratio:360/500;
+  border:1px solid rgba(124,255,178,0.35);
+  box-shadow:
+    0 0 8px rgba(124,255,178,0.08),
+    0 0 20px rgba(124,255,178,0.06),
+    inset 0 0 8px rgba(124,255,178,0.03);
+  background:#05070c;
+  border-radius:2px;
+}
+
+/* CANVAS */
+canvas{
+  display:block;
+  width:100%;
+  height:100%;
+}
+
+/* GAME OVER */
+#gameOver{
+  position:absolute;
+  top:0;
+  left:0;
+  width:100%;
+  height:100%;
+
+  display:none;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+
+  background:rgba(0,0,0,0.85);
+  color:#FF4D4D;
+  text-align:center;
+}
+
+#gameOver h1{
+  margin:0;
+  font-size:32px;
+}
+
+button{
+  margin-top:15px;
+  padding:10px 15px;
+  background:black;
+  color:#7CFFB2;
+  border:1px solid #7CFFB2;
+  cursor:pointer;
+}
+</style>
+</head>
+
+<body>
+
+<div id="wrapper">
+
+<div id="scoreBar">
+  <div class="info">
+    <span class="pts">PUNTOS: <span id="score">0</span></span>
+    <span class="lvl">NIVEL: <span id="level">1</span></span>
+  </div>
+  <div class="lvs" id="lives"></div>
+</div>
+
+<div id="gameFrame">
+
+<canvas id="c" width="360" height="500"></canvas>
+
+<div id="gameOver">
+  <h1>GAME OVER</h1>
+  <p>PUNTOS: <span id="finalScore">0</span></p>
+  <button onclick="restart()">REINICIAR</button>
+</div>
+
+</div>
+
+<div id="controls">
+  <button class="ctrl-btn" id="leftBtn">◀</button>
+  <button class="ctrl-btn" id="pauseBtn">PAUSA</button>
+  <button class="ctrl-btn" id="rightBtn">▶</button>
+</div>
+
+</div>
+
+<script>
+
+// ================= AUDIO =================
+const audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+
+function beep(f,d=0.08,type="sine"){
+  const o=audioCtx.createOscillator();
+  const g=audioCtx.createGain();
+
+  o.type=type;
+  o.frequency.value=f;
+
+  g.gain.value=0.05;
+
+  o.connect(g);
+  g.connect(audioCtx.destination);
+
+  o.start();
+  o.stop(audioCtx.currentTime+d);
+}
+
+// ================= CANVAS =================
+const c=document.getElementById("c");
+const ctx=c.getContext("2d");
+
+// ================= STATE =================
+let paddle={ x:160, w:80 };
+
+let ball={
+  x:180,
+  y:250,
+  vx:3,
+  vy:-3,
+  speed:3
+};
+
+let score=0;
+let lives=3;
+let level=1;
+let levelUpTimer=0;
+let running=true;
+let paused=false;
+
+// ================= INPUT =================
+function clampPaddle(){
+  paddle.x=Math.max(0,Math.min(360-paddle.w,paddle.x));
+}
+
+function togglePause(){
+  paused=!paused;
+  if(paused) stopMove();
+  document.getElementById("pauseBtn").innerText=paused?"REANUDAR":"PAUSA";
+}
+
+document.getElementById("pauseBtn").addEventListener("click",togglePause);
+
+window.addEventListener("keydown",(e)=>{
+  if(e.key==="p"||e.key==="P"||e.key==="Escape"){togglePause();return;}
+  if(!running||paused) return;
+
+  if(e.key==="ArrowLeft") paddle.x-=20;
+  if(e.key==="ArrowRight") paddle.x+=20;
+  clampPaddle();
+});
+
+function handleTouch(e){
+  e.preventDefault();
+  if(!running||paused) return;
+  const rect=c.getBoundingClientRect();
+  const scaleX=360/rect.width;
+  const t=e.touches[0].clientX;
+  paddle.x=(t-rect.left)*scaleX-paddle.w/2;
+  clampPaddle();
+}
+
+c.addEventListener("touchstart",handleTouch,{passive:false});
+c.addEventListener("touchmove",handleTouch,{passive:false});
+
+// ================= BOTONES MÓVIL =================
+let moveInterval=null;
+
+function startMove(dir){
+  if(!running||paused) return;
+  if(moveInterval) clearInterval(moveInterval);
+  moveInterval=setInterval(()=>{
+    paddle.x+=dir;
+    clampPaddle();
+  },30);
+}
+
+function stopMove(){
+  if(moveInterval){clearInterval(moveInterval);moveInterval=null;}
+}
+
+["mousedown","touchstart"].forEach(ev=>{
+  document.getElementById("leftBtn").addEventListener(ev,e=>{e.preventDefault();startMove(-16);});
+  document.getElementById("rightBtn").addEventListener(ev,e=>{e.preventDefault();startMove(16);});
+});
+["mouseup","touchend","touchcancel"].forEach(ev=>{
+  document.getElementById("leftBtn").addEventListener(ev,stopMove);
+  document.getElementById("rightBtn").addEventListener(ev,stopMove);
+});
+window.addEventListener("mouseup",stopMove);
+
+// ================= RESET BALL =================
+function resetBall(){
+  ball.x=180;
+  ball.y=250;
+  ball.vx=(Math.random()*4-2);
+  ball.vy=-ball.speed;
+}
+
+// ================= UPDATE =================
+function update(){
+
+  if(!running||paused) return;
+
+  ball.x+=ball.vx;
+  ball.y+=ball.vy;
+
+  // WALLS
+  if(ball.x<0 || ball.x>360){
+    ball.vx*=-1;
+    beep(500);
+  }
+
+  if(ball.y<0){
+    ball.vy*=-1;
+    beep(700);
+  }
+
+  // PADDLE
+  if(
+    ball.y>470 &&
+    ball.x>paddle.x &&
+    ball.x<paddle.x+paddle.w
+  ){
+    ball.vy*=-1;
+
+    let hit=(ball.x-(paddle.x+paddle.w/2))/20;
+    ball.vx=hit;
+
+    score++;
+    beep(600);
+
+    let newLevel=Math.floor(score/25)+1;
+    if(newLevel>level){
+      level=newLevel;
+      levelUpTimer=40;
+      ball.speed=3+(level-1)*0.8;
+      let mag=Math.sqrt(ball.vx*ball.vx+ball.vy*ball.vy);
+      if(mag>0){ball.vx*=ball.speed/mag;ball.vy*=ball.speed/mag;}
+      beep(800,0.15);
+      beep(1000,0.1);
+    }else{
+      ball.speed+=0.1;
+      ball.vx*=1.02;
+      ball.vy*=1.02;
+    }
+  }
+
+  // MISS (FALLO REAL)
+  if(ball.y>500){
+    lives--;
+
+    // 💥 ERROR / EXPLOSIÓN
+    beep(120,0.25,"square");
+
+    if(lives<=0){
+      gameOver();
+    }else{
+      resetBall();
+    }
+  }
+
+  if(levelUpTimer>0) levelUpTimer--;
+
+  document.getElementById("score").innerText=score;
+  document.getElementById("level").innerText=level;
+  document.getElementById("lives").innerHTML=Array(lives).fill('<img src="avatar.png" alt="vida">').join("");
+}
+
+// ================= DRAW =================
+function draw(){
+
+  ctx.fillStyle="#05070c";
+  ctx.fillRect(0,0,360,500);
+
+  // paddle
+  ctx.fillStyle="#4DA6FF";
+  ctx.fillRect(paddle.x,470,paddle.w,10);
+
+  // ball
+  ctx.fillStyle="#7CFFB2";
+  ctx.beginPath();
+  ctx.arc(ball.x,ball.y,8,0,Math.PI*2);
+  ctx.fill();
+
+  if(levelUpTimer>0){
+    ctx.fillStyle="rgba(255,204,77,"+(levelUpTimer>30?0.5:0.2)+")";
+    ctx.font="bold 22px monospace";
+    ctx.textAlign="center";
+    ctx.fillText("NIVEL "+level,180,180);
+  }
+
+  if(paused){
+    ctx.fillStyle="rgba(0,0,0,0.6)";
+    ctx.fillRect(0,0,360,500);
+    ctx.fillStyle="rgba(124,255,178,0.6)";
+    ctx.font="18px monospace";
+    ctx.textAlign="center";
+    ctx.fillText("PAUSADO",180,250);
+  }
+}
+
+// ================= GAME OVER =================
+function gameOver(){
+  running=false;
+  stopMove();
+  document.getElementById("finalScore").innerText=score;
+  document.getElementById("gameOver").style.display="flex";
+}
+
+// ================= RESTART =================
+function restart(){
+  score=0;
+  lives=3;
+  level=1;
+  levelUpTimer=0;
+  running=true;
+  ball.speed=3;
+  resetBall();
+  document.getElementById("gameOver").style.display="none";
+}
+
+// ================= LOOP =================
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+loop();
+
+</script>
+
+</body>
+</html>
